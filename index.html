@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Hunted 3D</title>
+<style>
+body { margin:0; overflow:hidden; background:#000; }
+#ui {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  color: white;
+  font-family: monospace;
+}
+</style>
+</head>
+<body>
+<div id="ui">Lives: 3 | Wave: 1</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158/build/three.min.js"></script>
+
+<script>
+let scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0a0f);
+
+// Camera
+let camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+camera.position.y = 1.6;
+
+// Renderer
+let renderer = new THREE.WebGLRenderer();
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// Light
+let light = new THREE.DirectionalLight(0xffffff, 1);
+light.position.set(5,10,5);
+scene.add(light);
+
+scene.add(new THREE.AmbientLight(0x404040));
+
+// Ground
+let ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(200,200),
+  new THREE.MeshStandardMaterial({color:0x224422})
+);
+ground.rotation.x = -Math.PI/2;
+scene.add(ground);
+
+// Player
+let player = {
+  speed: 0.15,
+  sprint: 0.3,
+  lives: 3
+};
+
+// Controls
+let keys = {};
+document.addEventListener('keydown', e=>keys[e.code]=true);
+document.addEventListener('keyup', e=>keys[e.code]=false);
+
+// Shooting
+let bullets = [];
+document.addEventListener('click', shoot);
+
+function shoot(){
+  let geo = new THREE.SphereGeometry(0.1);
+  let mat = new THREE.MeshBasicMaterial({color:0xffff00});
+  let bullet = new THREE.Mesh(geo, mat);
+
+  bullet.position.copy(camera.position);
+
+  let dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  bullet.velocity = dir.multiplyScalar(1);
+
+  scene.add(bullet);
+  bullets.push(bullet);
+}
+
+// Dogs
+let dogs = [];
+let wave = 1;
+
+function spawnDogs(count){
+  for(let i=0;i<count;i++){
+    let dog = new THREE.Mesh(
+      new THREE.BoxGeometry(1,0.5,2),
+      new THREE.MeshStandardMaterial({color:0x111111})
+    );
+    dog.position.set(
+      (Math.random()-0.5)*100,
+      0.25,
+      (Math.random()-0.5)*100
+    );
+    scene.add(dog);
+    dogs.push(dog);
+  }
+}
+
+// FIRST SPAWN
+spawnDogs(3);
+
+// Movement + Update
+function update(){
+
+  let speed = keys['KeyS'] ? player.sprint : player.speed;
+
+  if(keys['KeyW']) camera.position.z -= speed;
+  if(keys['KeyS'] && !keys['ShiftLeft']) camera.position.z += speed;
+  if(keys['KeyA']) camera.position.x -= speed;
+  if(keys['KeyD']) camera.position.x += speed;
+
+  // Dogs chase player
+  dogs.forEach((dog, i)=>{
+    let dir = new THREE.Vector3().subVectors(camera.position, dog.position).normalize();
+    dog.position.add(dir.multiplyScalar(0.05 + wave*0.01));
+
+    // Attack
+    if(dog.position.distanceTo(camera.position) < 1){
+      player.lives--;
+      dog.position.set((Math.random()-0.5)*100,0.25,(Math.random()-0.5)*100);
+
+      if(player.lives <= 0){
+        alert("Game Over");
+        location.reload();
+      }
+    }
+  });
+
+  // Bullet update
+  bullets.forEach((b, i)=>{
+    b.position.add(b.velocity);
+
+    dogs.forEach((dog, j)=>{
+      if(b.position.distanceTo(dog.position) < 1){
+        scene.remove(dog);
+        dogs.splice(j,1);
+      }
+    });
+  });
+
+  // Wave system (DOG SCALING)
+  if(dogs.length === 0){
+    wave++;
+
+    let nextCount = Math.min(50, Math.max(3, dogs.length*2 || 4));
+    spawnDogs(nextCount);
+
+    document.getElementById("ui").innerText =
+      "Lives: " + player.lives + " | Wave: " + wave;
+  }
+}
+
+// Mouse look
+document.addEventListener('mousemove', e=>{
+  camera.rotation.y -= e.movementX * 0.002;
+});
+
+// Loop
+function animate(){
+  requestAnimationFrame(animate);
+  update();
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', ()=>{
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
